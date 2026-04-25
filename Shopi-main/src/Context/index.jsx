@@ -25,46 +25,95 @@ const initializeLocalStorage = () => {
 }
 
 const ShoppingCarProvider = ({ children }) => {
-  // My account
   const [account, setAccount] = useState({})
-
-  // Sign out
   const [signOut, setSignOut] = useState(false)
-  // Shopping Cart increment quantity
-  const [count, setCount] = useState(0);
 
-  //Product Detail - Open / Close
   const [isProductDetailOpen, setIsProductDetailOpen] = useState(false);
   const openProductDetail = () => setIsProductDetailOpen(true);
   const closeProductDetail = () => setIsProductDetailOpen(false);
 
-  //Checkout Side Menu - Open / Close
   const [isCheckoutSideMenuOpen, setIsCheckoutSideMenuOpen] = useState(false);
   const openCheckoutSideMenu = () => setIsCheckoutSideMenuOpen(true);
   const closeCheckoutSideMenu = () => setIsCheckoutSideMenuOpen(false);
 
-  //Product Detail - Show Product
   const [productToShow, setProductToShow] = useState({});
 
-  //Shopping Cart - Add products to cart
-  const [cartProducts, setCartProducts] = useState([]);
+  const [cartProducts, setCartProducts] = useState(() => {
+    const saved = localStorage.getItem('cartProducts');
+    return saved ? JSON.parse(saved) : [];
+  });
 
-  // Shopping Cart - Order
+  useEffect(() => {
+    localStorage.setItem('cartProducts', JSON.stringify(cartProducts));
+  }, [cartProducts]);
 
-  const [order, setOrder] = useState([]);
+  const [order, setOrder] = useState(() => {
+    const saved = localStorage.getItem('orders');
+    return saved ? JSON.parse(saved) : [];
+  });
 
-  //Get Products from the API
+  useEffect(() => {
+    localStorage.setItem('orders', JSON.stringify(order));
+  }, [order]);
+
+  const [favorites, setFavorites] = useState(() => {
+    const saved = localStorage.getItem('favorites');
+    return saved ? JSON.parse(saved) : [];
+  });
+
+  useEffect(() => {
+    localStorage.setItem('favorites', JSON.stringify(favorites));
+  }, [favorites]);
+
   const [items, setItems] = useState(null);
   const [filteredItems, setFilteredItems] = useState(null);
-
-  // Get products by title
   const [searchByTitle, setSearchByTitle] = useState(null);
-
-  // Get products by category
   const [searchByCategory, setSearchByCategory] = useState(null);
+  const [sortBy, setSortBy] = useState(null);
+  const [loading, setLoading] = useState(true);
 
-    // Loading state
-    const [loading, setLoading] = useState(true);
+  const toggleFavorite = (productId) => {
+    if (favorites.includes(productId)) {
+      setFavorites(favorites.filter(id => id !== productId));
+    } else {
+      setFavorites([...favorites, productId]);
+    }
+  };
+
+  const addToCart = (product) => {
+    const existingProduct = cartProducts.find(p => p.id === product.id);
+    if (existingProduct) {
+      setCartProducts(cartProducts.map(p =>
+        p.id === product.id ? { ...p, quantity: p.quantity + 1 } : p
+      ));
+    } else {
+      setCartProducts([...cartProducts, { ...product, quantity: 1 }]);
+    }
+    openCheckoutSideMenu();
+    closeProductDetail();
+  };
+
+  const removeFromCart = (productId) => {
+    setCartProducts(cartProducts.filter(p => p.id !== productId));
+  };
+
+  const updateQuantity = (productId, quantity) => {
+    if (quantity <= 0) {
+      removeFromCart(productId);
+    } else {
+      setCartProducts(cartProducts.map(p =>
+        p.id === productId ? { ...p, quantity } : p
+      ));
+    }
+  };
+
+  const getCartTotal = () => {
+    return cartProducts.reduce((total, product) => total + (product.price * product.quantity), 0);
+  };
+
+  const getCartCount = () => {
+    return cartProducts.reduce((count, product) => count + product.quantity, 0);
+  };
 
   useEffect(() => {
     const fetchData = async () => {
@@ -80,43 +129,54 @@ const ShoppingCarProvider = ({ children }) => {
   }, [])
 
   const filteredItemsByTitle = (items, searchByTitle) => {
+    if (!searchByTitle) return items;
     return items?.filter(item => item.title.toLowerCase().includes(searchByTitle.toLowerCase()))
   }
 
   const filteredItemsByCategory = (items, searchByCategory) => {
+    if (!searchByCategory) return items;
     return items?.filter(item => item.category.toLowerCase() === searchByCategory.toLowerCase())
   }
 
-  const filterBy = (searchType, items, searchByTitle, searchByCategory) => {
-    if (searchType === 'BY_TITLE') {
-      return filteredItemsByTitle(items, searchByTitle)
+  const sortItems = (items, sortBy) => {
+    if (!sortBy) return items;
+    const sortedItems = [...items];
+    switch (sortBy) {
+      case 'price-asc':
+        return sortedItems.sort((a, b) => a.price - b.price);
+      case 'price-desc':
+        return sortedItems.sort((a, b) => b.price - a.price);
+      case 'name':
+        return sortedItems.sort((a, b) => a.title.localeCompare(b.title));
+      default:
+        return items;
     }
-
-    if (searchType === 'BY_CATEGORY') {
-      return filteredItemsByCategory(items, searchByCategory)
-    }
-
-    if (searchType === 'BY_TITLE_AND_CATEGORY') {
-      return filteredItemsByCategory(items, searchByCategory).filter(item => item.title.toLowerCase().includes(searchByTitle.toLowerCase()))
-    }
-
-    if (!searchType) {
-      return items
-    }
-  }
+  };
 
   useEffect(() => {
-    if (searchByTitle && searchByCategory) setFilteredItems(filterBy('BY_TITLE_AND_CATEGORY', items, searchByTitle, searchByCategory))
-    if (searchByTitle && !searchByCategory) setFilteredItems(filterBy('BY_TITLE', items, searchByTitle, searchByCategory))
-    if (!searchByTitle && searchByCategory) setFilteredItems(filterBy('BY_CATEGORY', items, searchByTitle, searchByCategory))
-    if (!searchByTitle && !searchByCategory) setFilteredItems(filterBy(null, items, searchByTitle, searchByCategory))
-  }, [items, searchByTitle, searchByCategory]);
-  ;
+    if (items) {
+      let result = [...items];
+
+      if (searchByCategory) {
+        result = filteredItemsByCategory(result, searchByCategory);
+      }
+
+      if (searchByTitle) {
+        result = filteredItemsByTitle(result, searchByTitle);
+      }
+
+      if (sortBy) {
+        result = sortItems(result, sortBy);
+      }
+
+      setFilteredItems(result);
+      setLoading(false);
+    }
+  }, [items, searchByTitle, searchByCategory, sortBy]);
+
   return (
     <ShoppingCarContext.Provider
       value={{
-        count,
-        setCount,
         openProductDetail,
         closeProductDetail,
         isProductDetailOpen,
@@ -141,11 +201,19 @@ const ShoppingCarProvider = ({ children }) => {
         signOut,
         setSignOut,
         loading,
-        setLoading
+        setLoading,
+        sortBy,
+        setSortBy,
+        favorites,
+        toggleFavorite,
+        addToCart,
+        removeFromCart,
+        updateQuantity,
+        getCartTotal,
+        getCartCount
       }}>
       {children}
     </ShoppingCarContext.Provider>
-
   )
 }
 
