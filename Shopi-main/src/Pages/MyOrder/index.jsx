@@ -1,5 +1,5 @@
 import { useContext } from "react"
-import { Link, useParams } from "react-router-dom"
+import { Link, useParams, useLocation } from "react-router-dom"
 import { ShoppingCarContext } from "../../Context";
 import { Layout } from "../../Components/Layout"
 import { OrderCard } from "../../Components/OrderCard";
@@ -7,12 +7,26 @@ import { OrderCard } from "../../Components/OrderCard";
 function MyOrder() {
   const { order } = useContext(ShoppingCarContext);
   const { index: indexParam } = useParams();
+  const location = useLocation();
 
-  let index = indexParam;
-  if (index === "last") index = order?.length - 1;
-  const numericIndex = typeof index === 'string' ? parseInt(index, 10) : index;
+  let numericIndex = -1;
+  
+  if (location.pathname === '/my-orders/last' || indexParam === 'last') {
+    numericIndex = order.length - 1;
+  } else if (indexParam !== undefined && indexParam !== null) {
+    const parsed = parseInt(indexParam, 10);
+    if (!isNaN(parsed) && parsed >= 0) {
+      numericIndex = parsed;
+    }
+  }
 
-  const orderItem = order?.[numericIndex];
+  if (numericIndex < 0 && order.length > 0) {
+    numericIndex = order.length - 1;
+  }
+
+  const orderItem = (numericIndex >= 0 && numericIndex < order.length) 
+    ? order[numericIndex] 
+    : undefined;
 
   const getOrderTotal = () => {
     if (!orderItem?.products) return 0;
@@ -59,11 +73,11 @@ function MyOrder() {
                 <div className="grid grid-cols-2 gap-6">
                   <div>
                     <p className="text-sm text-gray-500 mb-1">下单日期</p>
-                    <p className="font-medium text-gray-800">{orderItem.date}</p>
+                    <p className="font-medium text-gray-800">{orderItem.date || '未知'}</p>
                   </div>
                   <div>
                     <p className="text-sm text-gray-500 mb-1">下单时间</p>
-                    <p className="font-medium text-gray-800">{orderItem.time}</p>
+                    <p className="font-medium text-gray-800">{orderItem.time || '未知'}</p>
                   </div>
                   <div>
                     <p className="text-sm text-gray-500 mb-1">商品总数</p>
@@ -80,9 +94,9 @@ function MyOrder() {
                 <h3 className="text-lg font-semibold text-gray-900 mb-4">商品明细</h3>
                 <div className="space-y-3">
                   {
-                    orderItem.products?.map(product => (
+                    orderItem.products?.map((product, idx) => (
                       <OrderCard
-                        key={product.id}
+                        key={product.id || idx}
                         id={product.id}
                         title={product.title}
                         imageUrl={product.image}
@@ -119,14 +133,31 @@ function MyOrder() {
                   <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
                 </svg>
               </div>
-              <h3 className="text-xl font-semibold text-gray-800 mb-2">订单不存在</h3>
-              <p className="text-gray-500 text-center mb-6">该订单可能已被删除或不存在</p>
-              <Link
-                to='/my-orders'
-                className="px-8 py-3 bg-black text-white font-medium rounded-xl hover:bg-gray-800 transition-colors"
-              >
-                返回订单列表
-              </Link>
+              <h3 className="text-xl font-semibold text-gray-800 mb-2">
+                {order.length === 0 ? '暂无订单' : '订单不存在'}
+              </h3>
+              <p className="text-gray-500 text-center mb-6">
+                {order.length === 0 
+                  ? '快去购物生成订单吧' 
+                  : `当前路径: ${location.pathname}，订单总数: ${order.length}`
+                }
+              </p>
+              <div className="flex gap-3">
+                {order.length > 0 && (
+                  <Link
+                    to={`/my-orders/${order.length - 1}`}
+                    className="px-6 py-3 bg-black text-white font-medium rounded-xl hover:bg-gray-800 transition-colors"
+                  >
+                    查看最新订单
+                  </Link>
+                )}
+                <Link
+                  to='/my-orders'
+                  className="px-6 py-3 bg-white text-gray-700 font-medium rounded-xl border border-gray-300 hover:bg-gray-50 transition-colors"
+                >
+                  返回订单列表
+                </Link>
+              </div>
             </div>
           )}
         </div>
